@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LEUNG Ting Hei</title>
+
+<style>
+
+*{
+    margin:0;
+    padding:0;
+    box-sizing:border-box;
+}
+
+body{
+    overflow:hidden;
+    height:100vh;
+    font-family:'Segoe UI',sans-serif;
+
+    background:linear-gradient(
+        -45deg,
+        #0f172a,
+        #1e293b,
+        #2563eb,
+        #7c3aed
+    );
+
+    background-size:400% 400%;
+    animation:bgMove 12s ease infinite;
+}
+
+@keyframes bgMove{
+    0%{background-position:0% 50%}
+    50%{background-position:100% 50%}
+    100%{background-position:0% 50%}
+}
+
+canvas{
+    position:absolute;
+    top:0;
+    left:0;
+}
+
+.card{
+    position:absolute;
+    top:50%;
+    left:50%;
+    transform:translate(-50%,-50%);
+    z-index:10;
+
+    width:750px;
+    max-width:90%;
+
+    text-align:center;
+    padding:50px;
+
+    background:rgba(255,255,255,0.08);
+
+    backdrop-filter:blur(15px);
+
+    border:1px solid rgba(255,255,255,0.15);
+
+    border-radius:30px;
+
+    box-shadow:0 10px 50px rgba(0,0,0,.3);
+}
+
+h1{
+    color:white;
+    font-size:4rem;
+
+    text-shadow:
+    0 0 10px #60a5fa,
+    0 0 30px #60a5fa,
+    0 0 60px #60a5fa;
+}
+
+.typing{
+    color:#e2e8f0;
+    font-size:1.2rem;
+
+    margin-top:20px;
+
+    border-right:3px solid white;
+    white-space:nowrap;
+    overflow:hidden;
+
+    width:0;
+
+    animation:
+        typing 4s steps(40,end) forwards,
+        blink .7s infinite;
+}
+
+@keyframes typing{
+    from{width:0}
+    to{width:100%}
+}
+
+@keyframes blink{
+    50%{border-color:transparent}
+}
+
+.about{
+    color:white;
+    opacity:.9;
+    margin-top:30px;
+    line-height:1.8;
+}
+
+.btn{
+    display:inline-block;
+
+    margin-top:30px;
+
+    padding:12px 30px;
+
+    text-decoration:none;
+    color:white;
+
+    border-radius:30px;
+
+    background:linear-gradient(
+        90deg,
+        #3b82f6,
+        #8b5cf6
+    );
+
+    transition:.3s;
+}
+
+.btn:hover{
+    transform:translateY(-5px);
+    box-shadow:0 0 30px rgba(255,255,255,.4);
+}
+
+/* Floating Elements */
+
+.blob{
+    position:absolute;
+    border-radius:50%;
+    filter:blur(20px);
+    opacity:.35;
+}
+
+.b1{
+    width:250px;
+    height:250px;
+    background:#3b82f6;
+    top:10%;
+    left:10%;
+    animation:float1 8s ease-in-out infinite;
+}
+
+.b2{
+    width:200px;
+    height:200px;
+    background:#8b5cf6;
+    bottom:10%;
+    right:10%;
+    animation:float2 10s ease-in-out infinite;
+}
+
+.b3{
+    width:120px;
+    height:120px;
+    background:#06b6d4;
+    top:15%;
+    right:25%;
+    animation:float3 6s ease-in-out infinite;
+}
+
+@keyframes float1{
+    50%{
+        transform:translateY(-30px);
+    }
+}
+
+@keyframes float2{
+    50%{
+        transform:translateY(30px);
+    }
+}
+
+@keyframes float3{
+    50%{
+        transform:translate(-20px,-20px);
+    }
+}
+
+</style>
+</head>
+<body>
+
+<canvas id="particles"></canvas>
+
+<div class="blob b1"></div>
+<div class="blob b2"></div>
+<div class="blob b3"></div>
+
+<div class="card">
+
+    <h1>LEUNG Ting Hei</h1>
+
+    <div class="typing">
+        Engineering Student • AI Enthusiast • Future Innovator
+    </div>
+
+    <div class="about">
+        Welcome to my personal website.<br>
+        I am passionate about Engineering, Artificial Intelligence,
+        Embedded Systems and Emerging Technologies.
+    </div>
+
+    #Explore More</a>
+
+</div>
+
+<script>
+
+const canvas = document.getElementById("particles");
+const ctx = canvas.getContext("2d");
+
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
+
+const particles = [];
+
+for(let i=0;i<120;i++){
+
+    particles.push({
+        x:Math.random()*canvas.width,
+        y:Math.random()*canvas.height,
+        radius:Math.random()*3+1,
+        dx:(Math.random()-0.5)*0.5,
+        dy:(Math.random()-0.5)*0.5
+    });
+
+}
+
+function animate(){
+
+    ctx.clearRect(
+        0,
+        0,
+        canvas.width,
+        canvas.height
+    );
+
+    particles.forEach(p=>{
+
+        p.x += p.dx;
+        p.y += p.dy;
+
+        if(p.x<0 || p.x>canvas.width)
+            p.dx *= -1;
+
+        if(p.y<0 || p.y>canvas.height)
+            p.dy *= -1;
+
+        ctx.beginPath();
+        ctx.arc(
+            p.x,
+            p.y,
+            p.radius,
+            0,
+            Math.PI*2
+        );
+
+        ctx.fillStyle="rgba(255,255,255,0.8)";
+        ctx.fill();
+    });
+
+    requestAnimationFrame(animate);
+}
+
+animate();
+
+window.addEventListener("resize",()=>{
+    canvas.width=window.innerWidth;
+    canvas.height=window.innerHeight;
+});
+
+</script>
+
+</body>
+</html>
