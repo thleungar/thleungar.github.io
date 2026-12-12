@@ -69,7 +69,12 @@ function defaultState() {
     settings: { theme: 'auto' },
     answers: {},
     drafts: {},
-    practice: { source: 'filter', filter: { unit: 'all', type: 'all' }, ids: [], index: 0 },
+    practice: {
+      source: 'filter', filter: { unit: 'all', type: 'all' },
+      key: '', single: [], queue: [], next: 0, history: [], hpos: -1,
+      attempts: [], completed: {}, gaveUp: {}, retries: {}, pending: [],
+      tick: 0, shuf: {}, done: false, round: 0
+    },
     exams: { active: null, history: [] },
     lastResult: null,
     wrong: {}
@@ -96,15 +101,41 @@ function sanitizeState(raw) {
   }
   if (raw.practice && typeof raw.practice === 'object') {
     var p = raw.practice;
-    s.practice.source = (p.source === 'wrong' || p.source === 'filter') ? p.source : 'filter';
+    var base = emptyPractice({ unit: 'all', type: 'all' });
+    base.source = (p.source === 'wrong' || p.source === 'single') ? p.source : 'filter';
     if (p.filter && typeof p.filter === 'object') {
-      s.practice.filter = {
+      base.filter = {
         unit: typeof p.filter.unit === 'string' ? p.filter.unit : 'all',
         type: typeof p.filter.type === 'string' ? p.filter.type : 'all'
       };
     }
-    if (Array.isArray(p.ids)) s.practice.ids = p.ids.filter(function (x) { return typeof x === 'string'; });
-    s.practice.index = typeof p.index === 'number' ? p.index : 0;
+    if (Array.isArray(p.single)) base.single = p.single.filter(function (x) { return typeof x === 'string'; });
+    if (Array.isArray(p.queue)) base.queue = p.queue.filter(function (x) { return typeof x === 'string'; });
+    if (Array.isArray(p.history)) base.history = p.history.filter(function (x) { return typeof x === 'string'; });
+    if (Array.isArray(p.attempts)) {
+      base.attempts = p.history.map(function (id, i) {
+        var a = p.attempts[i];
+        if (!a || !Array.isArray(a.sel)) return null;
+        return { sel: a.sel.filter(function (n) { return typeof n === 'number'; }), ok: !!a.ok, at: a.at || now() };
+      });
+    }
+    if (base.history.length && base.history.length !== p.history.length) base.attempts.length = base.history.length;
+    if (Array.isArray(p.pending)) {
+      base.pending = p.pending.filter(function (x) {
+        return x && typeof x.id === 'string' && typeof x.due === 'number';
+      }).map(function (x) { return { id: x.id, due: x.due }; });
+    }
+    if (p.completed && typeof p.completed === 'object') base.completed = p.completed;
+    if (p.gaveUp && typeof p.gaveUp === 'object') base.gaveUp = p.gaveUp;
+    if (p.retries && typeof p.retries === 'object') base.retries = p.retries;
+    if (p.shuf && typeof p.shuf === 'object') base.shuf = p.shuf;
+    base.next = typeof p.next === 'number' ? clamp(p.next, 0, base.queue.length) : 0;
+    base.hpos = typeof p.hpos === 'number' ? clamp(p.hpos, -1, base.history.length - 1) : (base.history.length ? base.history.length - 1 : -1);
+    base.tick = typeof p.tick === 'number' ? p.tick : base.history.length;
+    base.done = !!p.done;
+    base.round = typeof p.round === 'number' ? p.round : 0;
+    base.key = typeof p.key === 'string' ? p.key : '';
+    s.practice = base;
   }
   if (raw.exams && typeof raw.exams === 'object') {
     if (raw.exams.active && Array.isArray(raw.exams.active.qids)) {
@@ -234,30 +265,186 @@ function wrongList() {
     .sort(function (a, b) { return b.ts - a.ts; });
 }
 
-/* ---------------- 練習工作階段 ---------------- */
-function syncSession(force) {
+/* ---------------- 練習工作階段（Fisher-Yates 隨機出題 + 重考排程） ---------------- */
+var RETRY_MIN_GAP = 3;   /* 答錯後最少相隔 3 題才重考 */
+var RETRY_MAX_GAP = 7;   /* 最多相隔 7 題 */
+var RETRY_MAX = 5;       /* 同一題最多重考 5 次 */
+
+function emptyPractice(filter) {
+  return {
+    source: 'filter',
+    filter: filter ? { unit: filter.unit, type: filter.type } : { unit: 'all', type: 'all' },
+    key: '', single: [],
+    queue: [], next: 0,
+    history: [], hpos: -1, attempts: [],
+    completed: {}, gaveUp: {}, retries: {}, pending: [],
+    tick: 0, shuf: {}, done: false, round: 0
+  };
+}
+
+function practicePool() {
   var p = state.practice;
+  if (p.source === 'single') {
+    return (p.single || []).filter(function (id) { return !!bank.byId[id]; });
+  }
   if (p.source === 'wrong') {
-    var idsW = wrongList().map(function (x) { return x.id; });
-    if (force || !p.ids.length) { p.ids = idsW; p.index = 0; }
-    return;
+    return wrongList().map(function (x) { return x.id; });
   }
-  var pool = filterPool(p.filter);
-  var valid = p.ids.filter(function (id) { return !!bank.byId[id]; });
-  var sameFilter = p.ids.length && valid.length === p.ids.length;
-  if (force || !sameFilter) {
-    p.ids = pool.map(function (q) { return q.id; });
-    p.index = 0;
-  } else {
-    p.ids = valid;
+  return filterPool(p.filter).map(function (q) { return q.id; });
+}
+
+function practiceKey() {
+  var p = state.practice;
+  return p.source + '|' + p.filter.unit + '|' + p.filter.type + '|' + (p.single || []).join(',');
+}
+
+/* 以洗牌後的題目清單開始新一輪（保留原 UI，只重置出題狀態） */
+function startPracticeRound(ids) {
+  var p = state.practice;
+  p.queue = shuffle(ids);
+  p.next = 0;
+  p.history = [];
+  p.hpos = -1;
+  p.attempts = [];
+  p.completed = {};
+  p.gaveUp = {};
+  p.retries = {};
+  p.pending = [];
+  p.tick = 0;
+  p.shuf = {};
+  p.done = false;
+  p.round = (p.round || 0) + 1;
+  p.key = practiceKey();
+  if (!p.queue.length) { p.done = true; return; }
+  drawPractice();
+}
+
+/* 抽下一題：先處理到期的重考，再抽尚未出現的題目 */
+function drawPractice() {
+  var p = state.practice;
+  if (!p.queue.length) { p.done = true; return null; }
+  p.tick += 1;
+  var id = null, i;
+  for (i = 0; i < p.pending.length; i++) {
+    if (p.pending[i].due <= p.tick) { id = p.pending.splice(i, 1)[0].id; break; }
   }
-  p.index = clamp(p.index || 0, 0, Math.max(0, p.ids.length - 1));
+  if (!id) {
+    while (p.next < p.queue.length) {
+      var cand = p.queue[p.next++];
+      if (p.completed[cand]) continue;
+      if (p.pending.some(function (x) { return x.id === cand; })) continue;
+      id = cand;
+      break;
+    }
+  }
+  if (!id && p.pending.length) {
+    p.pending.sort(function (a, b) { return a.due - b.due; });
+    id = p.pending.shift().id;
+  }
+  if (!id) { p.done = true; return null; }
+  p.history.push(id);
+  p.attempts.push(null);
+  p.hpos = p.history.length - 1;
+  p.done = false;
+  return id;
 }
 
 function currentPracticeQuestion() {
   var p = state.practice;
-  if (!p.ids.length) return null;
-  return questionOf(p.ids[clamp(p.index, 0, p.ids.length - 1)]);
+  var id = p.hpos >= 0 ? p.history[p.hpos] : null;
+  return id ? questionOf(id) : null;
+}
+
+function practiceAttempt() {
+  var p = state.practice;
+  if (p.hpos < 0) return null;
+  return p.attempts[p.hpos] || null;
+}
+
+function practiceDoneCount() {
+  return Object.keys(state.practice.completed).length;
+}
+
+function practiceLabel() {
+  var p = state.practice;
+  if (p.source === 'wrong') return '錯題溫習 · ' + p.queue.length + ' 題';
+  if (p.source === 'single') return '單題重做';
+  return filterLabel(p.filter);
+}
+
+/* 舊版（ids/index）或篩選變更時，自動重建一輪洗牌後的題目 */
+function syncSession(force) {
+  var p = state.practice;
+  var ids = practicePool();
+  var key = practiceKey();
+  if (force || p.key !== key) {
+    startPracticeRound(ids);
+    saveState();
+    return;
+  }
+  if (!p.done && !p.history.length) {
+    startPracticeRound(ids);
+    saveState();
+  }
+}
+
+function startNewPracticeRound() {
+  var ids = practicePool();
+  if (!ids.length) { toast('此範圍沒有題目'); return; }
+  startPracticeRound(ids);
+  saveState(true);
+  renderPractice();
+  toast('已重新洗牌，共 ' + ids.length + ' 題');
+}
+
+/* 選項洗牌：回傳顯示順序（原選項索引），同一題同一輪內固定 */
+function optionOrder(q) {
+  var p = state.practice;
+  if (!p.shuf || typeof p.shuf !== 'object') p.shuf = {};
+  var n = q.options.length;
+  var cur = p.shuf[q.id];
+  if (Array.isArray(cur) && cur.length === n && validPerm(cur, n)) return cur;
+  p.shuf[q.id] = shuffle(q.options.map(function (_, i) { return i; }));
+  return p.shuf[q.id];
+}
+function validPerm(arr, n) {
+  var seen = {}, ok = true;
+  arr.forEach(function (v) {
+    if (typeof v !== 'number' || v < 0 || v >= n || seen[v]) ok = false;
+    seen[v] = 1;
+  });
+  return ok;
+}
+function letterOf(q, origIdx) {
+  var order = optionOrder(q);
+  var pos = order.indexOf(origIdx);
+  return LETTERS[pos < 0 ? origIdx : pos];
+}
+
+/* 批改後更新本輪狀態：答對完成、答錯排入重考（間隔 3–7 題，上限 5 次） */
+function practiceOnAnswer(q, sel, ok) {
+  var p = state.practice;
+  if (p.hpos < 0 || p.attempts[p.hpos]) return;
+  p.attempts[p.hpos] = { sel: sel.slice(), ok: ok, at: now() };
+  if (ok) {
+    p.completed[q.id] = 1;
+    p.pending = p.pending.filter(function (x) { return x.id !== q.id; });
+    saveState(true);
+    return;
+  }
+  var tries = p.retries[q.id] || 0;
+  p.pending = p.pending.filter(function (x) { return x.id !== q.id; });
+  if (tries >= RETRY_MAX) {
+    p.gaveUp[q.id] = 1;
+    p.completed[q.id] = 1;
+  } else {
+    p.retries[q.id] = tries + 1;
+    var remaining = Math.max(0, p.queue.length - p.next);
+    var gap = RETRY_MIN_GAP + Math.floor(Math.random() * (RETRY_MAX_GAP - RETRY_MIN_GAP + 1));
+    if (remaining < RETRY_MIN_GAP) gap = Math.max(1, remaining);
+    p.pending.push({ id: q.id, due: p.tick + gap });
+  }
+  saveState(true);
 }
 
 /* ---------------- 批改 ---------------- */
@@ -318,10 +505,10 @@ function renderHome() {
   }).join('');
 
   var p = state.practice;
-  var q = currentPracticeQuestion();
-  if (q) {
-    $('#hero-hint').textContent = '上次進度：第 ' + (p.index + 1) + ' / ' + p.ids.length +
-      ' 題 · ' + (p.source === 'wrong' ? '錯題溫習' : filterLabel(p.filter));
+  var total = p.queue.length;
+  if (total) {
+    var doneN = Math.min(practiceDoneCount(), total);
+    $('#hero-hint').textContent = '上次進度：已完成 ' + doneN + ' / ' + total + ' 題 · ' + practiceLabel();
   } else {
     $('#hero-hint').textContent = '由上次進度繼續，或選擇單元開始練習。';
   }
@@ -358,7 +545,7 @@ function renderHome() {
 }
 
 /* ---------------- 練習 ---------------- */
-function optionHTML(q, idx, sel, answered) {
+function optionHTML(q, idx, sel, answered, letter) {
   var cls = 'option';
   var mark = '';
   if (answered) {
@@ -372,7 +559,7 @@ function optionHTML(q, idx, sel, answered) {
   }
   return '<button type="button" class="' + cls + '" data-opt="' + idx + '"' +
     (answered ? ' disabled' : '') + ' aria-pressed="' + (sel.indexOf(idx) >= 0) + '">' +
-    '<span class="option__key">' + LETTERS[idx] + '</span>' +
+    '<span class="option__key">' + (letter || LETTERS[idx]) + '</span>' +
     '<span class="option__text">' + esc(q.options[idx]) + '</span>' + mark +
     '</button>';
 }
@@ -385,59 +572,93 @@ function questionMetaHTML(q) {
   return '<div class="qmeta">' + badges + '</div>';
 }
 
+function roundDoneHTML(total, doneN) {
+  var p = state.practice;
+  var okN = 0;
+  Object.keys(p.completed).forEach(function (id) { if (!p.gaveUp[id]) okN++; });
+  var gaveUp = Object.keys(p.gaveUp).length;
+  return '<div class="feedback feedback--ok" style="margin-bottom:.2rem">' +
+    '<div class="feedback__title">🎉 本輪已完成</div>' +
+    '<div class="feedback__body">共 ' + total + ' 題，答對 ' + okN + ' 題' +
+    (gaveUp ? '（' + gaveUp + ' 題重考 ' + RETRY_MAX + ' 次後仍未答對）' : '') +
+    '。可按「開始新一輪」重新洗牌再練。</div></div>';
+}
+
 function renderPractice() {
   var p = state.practice;
   syncSession(false);
-  $('#filter-label').textContent = p.source === 'wrong' ? '錯題溫習（第 ' + p.ids.length + ' 題）' : filterLabel(p.filter);
+  $('#filter-label').textContent = practiceLabel();
   var q = currentPracticeQuestion();
   var wrap = $('#practice-question');
 
-  var answeredAll = p.ids.filter(function (id) { return !!state.answers[id]; }).length;
-  var pct = p.ids.length ? Math.round(answeredAll / p.ids.length * 100) : 0;
-  $('#practice-counter').textContent = p.ids.length ? ((clamp(p.index, 0, p.ids.length - 1) + 1) + ' / ' + p.ids.length) : '0 / 0';
+  var total = p.queue.length;
+  var doneN = Math.min(practiceDoneCount(), total);
+  var pct = total ? Math.round(doneN / total * 100) : 0;
+  $('#practice-counter').textContent = total ? (doneN + ' / ' + total) : '0 / 0';
   var bar = $('#practice-progress-bar');
   bar.style.width = pct + '%';
   $('#practice-progress').setAttribute('aria-valuenow', String(pct));
 
-  if (!q) {
+  if (!total) {
     wrap.innerHTML = '<div class="empty">此範圍沒有題目。<br>請按上方「範圍」重新選擇，或先清除篩選。</div>';
     $('#btn-prev').disabled = true; $('#btn-next').disabled = true;
+    $('#btn-next').textContent = '下一題 →';
     return;
   }
 
-  var answered = state.answers[q.id];
-  var sel = answered ? answered.sel.slice() : (state.drafts[q.id] || []).slice();
-  var html = '<div class="card">';
+  if (!q) {
+    wrap.innerHTML = roundDoneHTML(total, doneN) +
+      '<button class="btn btn--primary btn--block" id="btn-new-round" type="button">開始新一輪（重新洗牌）</button>';
+    $('#btn-prev').disabled = true; $('#btn-next').disabled = true;
+    $('#btn-next').textContent = '本輪已完成';
+    return;
+  }
+
+  var attempt = practiceAttempt();
+  var sel = attempt ? attempt.sel.slice() : (state.drafts[q.id] || []).slice();
+  var order = optionOrder(q);
+  var html = '';
+  if (p.done) html += roundDoneHTML(total, doneN);
+  html += '<div class="card">';
   html += questionMetaHTML(q);
   html += '<p class="qtext">' + esc(q.stem) + '</p>';
   html += '<div class="options" role="group" aria-label="選項">';
-  q.options.forEach(function (o, i) { html += optionHTML(q, i, sel, !!answered); });
+  order.forEach(function (oi, pos) { html += optionHTML(q, oi, sel, !!attempt, LETTERS[pos]); });
   html += '</div>';
 
-  if (answered) {
-    html += '<div class="feedback ' + (answered.ok ? 'feedback--ok' : 'feedback--bad') + '" style="margin-top:.8rem">' +
-      '<div class="feedback__title">' + (answered.ok ? '✅ 答對了' : '❌ 答錯了') + '</div>' +
-      '<div class="feedback__answer">正確答案：' + q.answer.map(function (i) { return LETTERS[i]; }).join('、') + '　' +
+  if (attempt) {
+    html += '<div class="feedback ' + (attempt.ok ? 'feedback--ok' : 'feedback--bad') + '" style="margin-top:.8rem">' +
+      '<div class="feedback__title">' + (attempt.ok ? '✅ 答對了' : '❌ 答錯了') + '</div>' +
+      '<div class="feedback__answer">正確答案：' +
+      q.answer.map(function (i) { return letterOf(q, i); }).join('、') + '　' +
       q.answer.map(function (i) { return esc(q.options[i]); }).join('；') + '</div>' +
       (q.explanation ? '<div class="feedback__body">' + esc(q.explanation) + '</div>' : '') +
       '</div>';
+    if (!attempt.ok && p.retries[q.id]) {
+      html += '<p class="muted small" style="margin-top:.5rem">已加入重考隊列（' + p.retries[q.id] + ' / ' + RETRY_MAX +
+        '），稍後會再出現。</p>';
+    }
   } else if (isMulti(q) && sel.length) {
     html += '<button class="btn btn--primary btn--block" id="btn-confirm-multi" style="margin-top:.8rem">確認答案（多選）</button>';
   } else if (isMulti(q)) {
     html += '<p class="muted small" style="margin-top:.6rem">此題可選多於一個答案，選好後按「確認答案」。</p>';
   }
   html += '</div>';
+  if (p.done) {
+    html += '<button class="btn btn--primary btn--block" id="btn-new-round" type="button" style="margin-top:.4rem">開始新一輪（重新洗牌）</button>';
+  }
   wrap.innerHTML = html;
 
-  $('#btn-prev').disabled = p.index <= 0;
-  $('#btn-next').disabled = p.index >= p.ids.length - 1;
-  $('#btn-next').textContent = (p.index >= p.ids.length - 1) ? '已是下一題 →' : '下一題 →';
+  var atLast = p.hpos >= p.history.length - 1;
+  $('#btn-prev').disabled = p.hpos <= 0;
+  $('#btn-next').disabled = atLast && p.done;
+  $('#btn-next').textContent = (atLast && p.done) ? '本輪已完成' : '下一題 →';
 }
 
 function selectOption(idx) {
   var q = currentPracticeQuestion();
   if (!q) return;
-  if (state.answers[q.id]) return;
+  if (practiceAttempt()) return;
   if (isMulti(q)) {
     var cur = (state.drafts[q.id] || []).slice();
     var at = cur.indexOf(idx);
@@ -446,25 +667,31 @@ function selectOption(idx) {
     saveState();
     renderPractice();
   } else {
-    recordAnswer(q, [idx]);
+    var ok = recordAnswer(q, [idx]);
+    practiceOnAnswer(q, [idx], ok);
     renderPractice();
   }
 }
 
 function confirmMulti() {
   var q = currentPracticeQuestion();
-  if (!q) return;
+  if (!q || practiceAttempt()) return;
   var sel = state.drafts[q.id] || [];
   if (!sel.length) { toast('請先選擇答案'); return; }
-  recordAnswer(q, sel);
+  var ok = recordAnswer(q, sel);
+  practiceOnAnswer(q, sel, ok);
   renderPractice();
 }
 
 function movePractice(delta) {
   var p = state.practice;
-  var next = clamp(p.index + delta, 0, Math.max(0, p.ids.length - 1));
-  if (next === p.index) return;
-  p.index = next;
+  if (delta < 0) {
+    if (p.hpos > 0) { p.hpos -= 1; saveState(); renderPractice(); }
+    return;
+  }
+  if (p.hpos < p.history.length - 1) { p.hpos += 1; saveState(); renderPractice(); return; }
+  if (p.done) { toast('本輪已完成，可開始新一輪'); return; }
+  drawPractice();
   saveState();
   renderPractice();
 }
@@ -767,7 +994,7 @@ function resetProgress() {
   );
   $('#modal-reset-p').addEventListener('click', function () {
     state.answers = {}; state.drafts = {}; state.wrong = {};
-    state.practice = { source: 'filter', filter: state.practice.filter, ids: [], index: 0 };
+    state.practice = emptyPractice(state.practice.filter);
     saveState(true);
     closeModal();
     showView('home');
@@ -854,9 +1081,8 @@ function openFilterModal(target) {
     } else {
       state.practice.filter = { unit: picked.unit, type: picked.type };
       state.practice.source = 'filter';
-      state.practice.ids = [];
-      state.practice.index = 0;
-      syncSession(true);
+      state.practice.single = [];
+      startPracticeRound(filterPool(state.practice.filter).map(function (q) { return q.id; }));
       saveState(true);
       closeModal();
       showView('practice');
@@ -915,6 +1141,7 @@ function bind() {
     var opt = ev.target.closest('.option');
     if (opt && !opt.disabled) { selectOption(parseInt(opt.getAttribute('data-opt'), 10)); return; }
     if (ev.target.id === 'btn-confirm-multi') confirmMulti();
+    if (ev.target.id === 'btn-new-round') startNewPracticeRound();
   });
 
   $('#btn-exam-filter').addEventListener('click', function () { openFilterModal('exam'); });
@@ -943,7 +1170,9 @@ function bind() {
   $('#btn-practice-wrong').addEventListener('click', function () {
     var ids = wrongList().map(function (x) { return x.id; });
     if (!ids.length) { toast('沒有錯題'); return; }
-    state.practice = { source: 'wrong', filter: state.practice.filter, ids: ids, index: 0 };
+    state.practice = emptyPractice(state.practice.filter);
+    state.practice.source = 'wrong';
+    startPracticeRound(ids);
     saveState(true);
     showView('practice');
   });
@@ -963,7 +1192,10 @@ function bind() {
     var b = ev.target.closest('[data-single]');
     if (!b) return;
     var id = b.getAttribute('data-single');
-    state.practice = { source: 'wrong', filter: state.practice.filter, ids: [id], index: 0 };
+    state.practice = emptyPractice(state.practice.filter);
+    state.practice.source = 'single';
+    state.practice.single = [id];
+    startPracticeRound([id]);
     saveState(true);
     showView('practice');
   });
@@ -994,10 +1226,11 @@ function bind() {
       if (!q) return;
       if (ev.key === 'ArrowLeft') movePractice(-1);
       else if (ev.key === 'ArrowRight') movePractice(1);
-      else if (/^[1-6]$/.test(ev.key) && !state.answers[q.id]) {
+      else if (/^[1-6]$/.test(ev.key) && !practiceAttempt()) {
         var i = parseInt(ev.key, 10) - 1;
-        if (i < q.options.length) selectOption(i);
-      } else if (ev.key === 'Enter' && isMulti(q) && !state.answers[q.id]) { confirmMulti(); }
+        var map = optionOrder(q);
+        if (i < q.options.length) selectOption(map[i]);
+      } else if (ev.key === 'Enter' && isMulti(q) && !practiceAttempt()) { confirmMulti(); }
     } else if (ui.view === 'exam' && state.exams.active) {
       if (ev.key === 'ArrowLeft') jumpExam((state.exams.active.index || 0) - 1);
       else if (ev.key === 'ArrowRight') jumpExam((state.exams.active.index || 0) + 1);
@@ -1038,6 +1271,20 @@ function boot() {
     fatal('讀取 questions.json 失敗：' + e.message);
   });
 }
+
+/* 供自動化測試讀取狀態（不影響一般使用） */
+window.__MCQ_DEBUG__ = {
+  state: function () { return state; },
+  bank: function () { return bank; },
+  current: currentPracticeQuestion,
+  attempt: practiceAttempt,
+  move: movePractice,
+  newRound: startNewPracticeRound,
+  optionOrder: optionOrder,
+  round: startPracticeRound,
+  empty: emptyPractice,
+  sync: syncSession
+};
 
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
 else boot();

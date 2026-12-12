@@ -58,7 +58,10 @@ body{
   color:var(--text);
   line-height:1.6;
   -webkit-font-smoothing:antialiased;
-  padding-bottom:calc(var(--tabbar-h) + env(safe-area-inset-bottom));
+  /* 底部固定導覽 + 手機安全區（iPhone/Android）：預留空間，避免「下一題」被遮擋 */
+  padding-bottom:calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 28px);
+  scroll-padding-bottom:calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 16px);
+  min-height:100dvh;
   transition:background-color .25s ease,color .25s ease;
 }
 
@@ -326,7 +329,7 @@ select,input[type="number"]{
 .modal{
   background:var(--bg-elev);width:100%;max-width:var(--maxw);
   border-radius:20px 20px 0 0;padding:1rem 1rem calc(1rem + env(safe-area-inset-bottom));
-  max-height:88vh;overflow:auto;box-shadow:0 -10px 40px rgba(0,0,0,.3);
+  max-height:88vh;max-height:88dvh;overflow:auto;box-shadow:0 -10px 40px rgba(0,0,0,.3);
   animation:slideup .22s ease;
 }
 @keyframes slideup{from{transform:translateY(24px);opacity:.6}to{transform:none;opacity:1}}
@@ -358,6 +361,22 @@ select,input[type="number"]{
 .noscript{padding:1rem;text-align:center}
 
 /* ---------- responsive ---------- */
+/* 手機：把「上一題／下一題」固定在底部導覽之上，任何機型都點得到 */
+@media (max-width:899px){
+  .nav-row{
+    position:sticky;
+    bottom:calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 8px);
+    z-index:20;
+    padding:.4rem 0;
+    background:var(--bg);
+    border-radius:14px;
+  }
+  .nav-row .btn{box-shadow:var(--shadow)}
+  .option{min-height:52px}
+  .feedback__body{overflow-wrap:anywhere}
+  .qtext{overflow-wrap:anywhere}
+}
+
 @media (min-width:640px){
   .stat-grid{grid-template-columns:repeat(4,1fr)}
   h1{font-size:1.55rem}
