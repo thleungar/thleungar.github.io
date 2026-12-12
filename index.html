@@ -1,288 +1,224 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="zh-Hant" data-theme="auto">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>LEUNG Ting Hei</title>
-
-<style>
-
-*{
-    margin:0;
-    padding:0;
-    box-sizing:border-box;
-}
-
-body{
-    overflow:hidden;
-    height:100vh;
-    font-family:'Segoe UI',sans-serif;
-
-    background:linear-gradient(
-        -45deg,
-        #0f172a,
-        #1e293b,
-        #2563eb,
-        #7c3aed
-    );
-
-    background-size:400% 400%;
-    animation:bgMove 12s ease infinite;
-}
-
-@keyframes bgMove{
-    0%{background-position:0% 50%}
-    50%{background-position:100% 50%}
-    100%{background-position:0% 50%}
-}
-
-canvas{
-    position:absolute;
-    top:0;
-    left:0;
-}
-
-.card{
-    position:absolute;
-    top:50%;
-    left:50%;
-    transform:translate(-50%,-50%);
-    z-index:10;
-
-    width:750px;
-    max-width:90%;
-
-    text-align:center;
-    padding:50px;
-
-    background:rgba(255,255,255,0.08);
-
-    backdrop-filter:blur(15px);
-
-    border:1px solid rgba(255,255,255,0.15);
-
-    border-radius:30px;
-
-    box-shadow:0 10px 50px rgba(0,0,0,.3);
-}
-
-h1{
-    color:white;
-    font-size:4rem;
-
-    text-shadow:
-    0 0 10px #60a5fa,
-    0 0 30px #60a5fa,
-    0 0 60px #60a5fa;
-}
-
-.typing{
-    color:#e2e8f0;
-    font-size:1.2rem;
-
-    margin-top:20px;
-
-    border-right:3px solid white;
-    white-space:nowrap;
-    overflow:hidden;
-
-    width:0;
-
-    animation:
-        typing 4s steps(40,end) forwards,
-        blink .7s infinite;
-}
-
-@keyframes typing{
-    from{width:0}
-    to{width:100%}
-}
-
-@keyframes blink{
-    50%{border-color:transparent}
-}
-
-.about{
-    color:white;
-    opacity:.9;
-    margin-top:30px;
-    line-height:1.8;
-}
-
-.btn{
-    display:inline-block;
-
-    margin-top:30px;
-
-    padding:12px 30px;
-
-    text-decoration:none;
-    color:white;
-
-    border-radius:30px;
-
-    background:linear-gradient(
-        90deg,
-        #3b82f6,
-        #8b5cf6
-    );
-
-    transition:.3s;
-}
-
-.btn:hover{
-    transform:translateY(-5px);
-    box-shadow:0 0 30px rgba(255,255,255,.4);
-}
-
-/* Floating Elements */
-
-.blob{
-    position:absolute;
-    border-radius:50%;
-    filter:blur(20px);
-    opacity:.35;
-}
-
-.b1{
-    width:250px;
-    height:250px;
-    background:#3b82f6;
-    top:10%;
-    left:10%;
-    animation:float1 8s ease-in-out infinite;
-}
-
-.b2{
-    width:200px;
-    height:200px;
-    background:#8b5cf6;
-    bottom:10%;
-    right:10%;
-    animation:float2 10s ease-in-out infinite;
-}
-
-.b3{
-    width:120px;
-    height:120px;
-    background:#06b6d4;
-    top:15%;
-    right:25%;
-    animation:float3 6s ease-in-out infinite;
-}
-
-@keyframes float1{
-    50%{
-        transform:translateY(-30px);
-    }
-}
-
-@keyframes float2{
-    50%{
-        transform:translateY(30px);
-    }
-}
-
-@keyframes float3{
-    50%{
-        transform:translate(-20px,-20px);
-    }
-}
-
-</style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f766e">
+<meta name="description" content="保健按摩基礎證書課程 MCQ 練習：練習模式、考試模式、錯題庫、進度自動儲存與備份。">
+<title>MCQ 練習室｜保健按摩基礎證書課程</title>
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📚</text></svg>">
 </head>
 <body>
+<a class="skip-link" href="#main">跳到主要內容</a>
 
-<canvas id="particles"></canvas>
+<header class="app-header">
+  <div class="app-header__inner">
+    <div class="brand">
+      <span class="brand__mark" aria-hidden="true">MCQ</span>
+      <div class="brand__text">
+        <strong>MCQ 練習室</strong>
+        <small id="brand-sub">保健按摩基礎證書課程</small>
+      </div>
+    </div>
+    <div class="header-actions">
+      <button class="icon-btn" id="btn-theme" type="button" title="切換深淺色" aria-label="切換深淺色">🌙</button>
+      <button class="icon-btn" id="btn-backup" type="button" title="備份與設定" aria-label="備份與設定">⚙️</button>
+    </div>
+  </div>
+</header>
 
-<div class="blob b1"></div>
-<div class="blob b2"></div>
-<div class="blob b3"></div>
+<main id="main">
 
-<div class="card">
-
-    <h1>LEUNG Ting Hei</h1>
-
-    <div class="typing">
-        Engineering Student • AI Enthusiast • Future Innovator
+  <!-- ============ 儀表板 ============ -->
+  <section class="view" id="view-home" data-view="home" hidden>
+    <div class="hero card">
+      <div class="hero__text">
+        <h1>今日溫習</h1>
+        <p id="hero-hint">由上次進度繼續，或選擇單元開始練習。</p>
+      </div>
+      <div class="hero__cta">
+        <button class="btn btn--primary" id="btn-continue" type="button">繼續練習</button>
+        <button class="btn btn--ghost" id="btn-quick-exam" type="button">快速測驗 10 題</button>
+      </div>
     </div>
 
-    <div class="about">
-        Welcome to my personal website.<br>
-        I am passionate about Engineering, Artificial Intelligence,
-        Embedded Systems and Emerging Technologies.
+    <div class="stat-grid" id="stat-grid" aria-live="polite"></div>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>各單元進度</h2>
+        <span class="muted" id="category-summary"></span>
+      </div>
+      <div id="category-list" class="category-list"></div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>考試紀錄</h2>
+        <button class="link-btn" id="btn-clear-history" type="button">清除紀錄</button>
+      </div>
+      <div id="history-list" class="history-list"></div>
+    </section>
+  </section>
+
+  <!-- ============ 練習模式 ============ -->
+  <section class="view" id="view-practice" data-view="practice" hidden>
+    <div class="filter-bar">
+      <button class="chip" id="btn-filter" type="button" aria-haspopup="dialog">
+        <span class="chip__icon" aria-hidden="true">🎯</span>
+        <span id="filter-label">全部單元 · 全部題型</span>
+        <span class="chip__caret" aria-hidden="true">▾</span>
+      </button>
+      <span class="counter" id="practice-counter">0 / 0</span>
     </div>
 
-    #Explore More</a>
+    <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="practice-progress">
+      <div class="progress__bar" id="practice-progress-bar"></div>
+    </div>
 
-</div>
+    <div class="question-wrap" id="practice-question" aria-live="polite"></div>
 
-<script>
+    <div class="nav-row">
+      <button class="btn btn--ghost" id="btn-prev" type="button">← 上一題</button>
+      <button class="btn btn--primary" id="btn-next" type="button">下一題 →</button>
+    </div>
+  </section>
 
-const canvas = document.getElementById("particles");
-const ctx = canvas.getContext("2d");
+  <!-- ============ 考試模式 ============ -->
+  <section class="view" id="view-exam" data-view="exam" hidden>
+    <div id="exam-setup" class="card">
+      <div class="card-head"><h2>開始考試</h2></div>
+      <p class="muted">考試期間不會顯示答案，提交後才有成績與解析。</p>
+      <div class="field">
+        <label for="exam-count">題目數量</label>
+        <select id="exam-count">
+          <option value="10">10 題（快速）</option>
+          <option value="20" selected>20 題</option>
+          <option value="30">30 題</option>
+          <option value="50">50 題</option>
+          <option value="0">全部符合篩選的題目</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>範圍</label>
+        <div class="filter-summary" id="exam-filter-summary">全部單元 · 全部題型</div>
+        <button class="btn btn--ghost btn--sm" id="btn-exam-filter" type="button">更改範圍</button>
+      </div>
+      <button class="btn btn--primary btn--block" id="btn-start-exam" type="button">開始考試</button>
+      <p class="muted small" id="exam-pool-hint"></p>
+    </div>
 
-canvas.width = window.innerWidth;
-canvas.height = window.innerHeight;
+    <div id="exam-run" hidden>
+      <div class="filter-bar">
+        <span class="chip chip--static" id="exam-progress-chip">第 1 / 20 題</span>
+        <button class="link-btn" id="btn-exam-quit" type="button">結束考試</button>
+      </div>
+      <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <div class="progress__bar" id="exam-progress-bar"></div>
+      </div>
+      <div class="question-wrap" id="exam-question" aria-live="polite"></div>
+      <div class="nav-row">
+        <button class="btn btn--ghost" id="btn-exam-prev" type="button">← 上一題</button>
+        <button class="btn btn--primary" id="btn-exam-next" type="button">下一題 →</button>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>答題卡</h2><span class="muted" id="exam-answered">已答 0 題</span></div>
+        <div class="palette" id="exam-palette"></div>
+        <button class="btn btn--primary btn--block" id="btn-submit-exam" type="button">提交試卷</button>
+      </div>
+    </div>
+  </section>
 
-const particles = [];
+  <!-- ============ 成績 ============ -->
+  <section class="view" id="view-result" data-view="result" hidden>
+    <div class="card result-hero">
+      <div class="result-score" id="result-score">0</div>
+      <div class="result-meta" id="result-meta"></div>
+      <div class="result-actions">
+        <button class="btn btn--primary" id="btn-result-review" type="button">查看答題解析</button>
+        <button class="btn btn--ghost" id="btn-result-again" type="button">再考一次</button>
+      </div>
+    </div>
+    <div id="result-review" class="review-list"></div>
+  </section>
 
-for(let i=0;i<120;i++){
+  <!-- ============ 錯題庫 ============ -->
+  <section class="view" id="view-wrong" data-view="wrong" hidden>
+    <div class="card">
+      <div class="card-head">
+        <h2>錯題庫</h2>
+        <span class="muted" id="wrong-summary"></span>
+      </div>
+      <p class="muted small">答錯的題目會自動收集；日後答對即標記為「已修正」。</p>
+      <div class="row-actions">
+        <button class="btn btn--primary" id="btn-practice-wrong" type="button">開始溫習錯題</button>
+        <button class="btn btn--ghost btn--sm" id="btn-reset-wrong" type="button">清空錯題庫</button>
+      </div>
+    </div>
+    <div id="wrong-list" class="wrong-list"></div>
+  </section>
 
-    particles.push({
-        x:Math.random()*canvas.width,
-        y:Math.random()*canvas.height,
-        radius:Math.random()*3+1,
-        dx:(Math.random()-0.5)*0.5,
-        dy:(Math.random()-0.5)*0.5
-    });
+  <!-- ============ 設定 / 備份 ============ -->
+  <section class="view" id="view-settings" data-view="settings" hidden>
+    <div class="card">
+      <div class="card-head"><h2>外觀</h2></div>
+      <div class="segmented" id="theme-seg" role="group" aria-label="主題">
+        <button type="button" data-theme-choice="auto">跟隨系統</button>
+        <button type="button" data-theme-choice="light">淺色</button>
+        <button type="button" data-theme-choice="dark">深色</button>
+      </div>
+    </div>
 
-}
+    <div class="card">
+      <div class="card-head"><h2>備份</h2></div>
+      <p class="muted small">進度只存在此瀏覽器。清除網站資料、換裝置或使用無痕模式都會令進度消失，請定期匯出備份。</p>
+      <div class="row-actions">
+        <button class="btn btn--primary" id="btn-export" type="button">匯出備份 (JSON)</button>
+        <button class="btn btn--ghost" id="btn-import" type="button">匯入備份</button>
+      </div>
+      <input type="file" id="file-import" accept="application/json,.json" hidden>
+      <p class="muted small" id="backup-meta"></p>
+    </div>
 
-function animate(){
+    <div class="card">
+      <div class="card-head"><h2>重設</h2></div>
+      <div class="row-actions">
+        <button class="btn btn--ghost btn--danger" id="btn-reset-progress" type="button">重設練習進度</button>
+        <button class="btn btn--ghost btn--danger" id="btn-reset-all" type="button">清除所有資料</button>
+      </div>
+      <p class="muted small">此操作不可復原，建議先匯出備份。</p>
+    </div>
 
-    ctx.clearRect(
-        0,
-        0,
-        canvas.width,
-        canvas.height
-    );
+    <div class="card">
+      <div class="card-head"><h2>關於</h2></div>
+      <p class="small muted" id="about-text"></p>
+    </div>
+  </section>
+</main>
 
-    particles.forEach(p=>{
+<nav class="tabbar" aria-label="主要導覽">
+  <button class="tabbar__item" data-nav="home" type="button" aria-current="page">
+    <span class="tabbar__icon" aria-hidden="true">🏠</span><span>儀表板</span>
+  </button>
+  <button class="tabbar__item" data-nav="practice" type="button">
+    <span class="tabbar__icon" aria-hidden="true">✏️</span><span>練習</span>
+  </button>
+  <button class="tabbar__item" data-nav="exam" type="button">
+    <span class="tabbar__icon" aria-hidden="true">🧪</span><span>考試</span>
+  </button>
+  <button class="tabbar__item" data-nav="wrong" type="button">
+    <span class="tabbar__icon" aria-hidden="true">🔖</span><span>錯題</span>
+  </button>
+  <button class="tabbar__item" data-nav="settings" type="button">
+    <span class="tabbar__icon" aria-hidden="true">⚙️</span><span>設定</span>
+  </button>
+</nav>
 
-        p.x += p.dx;
-        p.y += p.dy;
+<div id="modal-root"></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-        if(p.x<0 || p.x>canvas.width)
-            p.dx *= -1;
-
-        if(p.y<0 || p.y>canvas.height)
-            p.dy *= -1;
-
-        ctx.beginPath();
-        ctx.arc(
-            p.x,
-            p.y,
-            p.radius,
-            0,
-            Math.PI*2
-        );
-
-        ctx.fillStyle="rgba(255,255,255,0.8)";
-        ctx.fill();
-    });
-
-    requestAnimationFrame(animate);
-}
-
-animate();
-
-window.addEventListener("resize",()=>{
-    canvas.width=window.innerWidth;
-    canvas.height=window.innerHeight;
-});
-
-</script>
-
+<noscript><p class="noscript">此練習網站需要啟用 JavaScript。</p></noscript>
+<script src="app.js"></script>
 </body>
 </html>
